@@ -41,6 +41,8 @@
         --orange: #ff9500;
         --green: #248a3d;
         --green-bg: rgba(52, 199, 89, 0.18);
+        --go-bg: #248a3d;
+        --go-text: #ffffff;
         --red: #d70015;
         --red-bg: rgba(255, 59, 48, 0.14);
         --ring-track: rgba(120, 120, 128, 0.18);
@@ -87,6 +89,8 @@
         --orange: #ff9f0a;
         --green: #30d158;
         --green-bg: rgba(48, 209, 88, 0.22);
+        --go-bg: #30d158;
+        --go-text: #052e12;
         --red: #ff453a;
         --red-bg: rgba(255, 69, 58, 0.22);
         --ring-track: rgba(120, 120, 128, 0.32);
@@ -220,6 +224,46 @@
       .add-btn:disabled { color: var(--text-3); }
       .add-btn:active:not(:disabled) { transform: scale(0.94); }
 
+      /* ---------- auto / manual mode slider ---------- */
+      /* Top-level choice, so it sits right under the toolbar, above
+         the circle: Automatico runs the cascade end to end as
+         before; Manuale stops after every alarm and waits for the
+         big Continua button under the circle. */
+      .mode-switch {
+        position: relative;
+        display: flex;
+        width: min(340px, calc(100% - 32px));
+        margin: 12px auto 2px;
+        padding: 3px;
+        background: var(--wheel-band);
+        border-radius: 999px;
+        touch-action: pan-y;
+        -webkit-user-select: none; user-select: none;
+      }
+      .mode-thumb {
+        position: absolute; left: 3px; top: 3px; bottom: 3px;
+        width: calc(50% - 3px);
+        border-radius: 999px;
+        background: var(--card);
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.16);
+        transition: transform 0.32s cubic-bezier(0.32, 0.72, 0.24, 1);
+        pointer-events: none;
+      }
+      .mode-switch.manual .mode-thumb { transform: translateX(100%); }
+      .mode-switch button {
+        position: relative; z-index: 1;
+        flex: 1 1 0; min-height: 42px;
+        border-radius: 999px;
+        font-size: 16px; font-weight: 600;
+        color: var(--text-2);
+        transition: color 0.2s ease;
+      }
+      .mode-switch button.active { color: var(--text); }
+      .mode-switch button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        .mode-thumb, .mode-switch button { transition: none; }
+      }
+
       /* ---------- hero ring ---------- */
       .hero { padding: 6px 16px 4px; display: flex; flex-direction: column; align-items: center; }
       /* swipe sideways on the circle: digital ring <-> chronograph */
@@ -304,6 +348,31 @@
         box-shadow: 0 1px 5px rgba(0, 0, 0, 0.16);
       }
       .view-switch button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+      /* manual mode: the big Start / Continua button, immediately
+         under the circle (digital or chronograph). While the
+         cascade waits for it, it pulses gently. */
+      .big-ctl {
+        width: min(340px, 100%); height: 64px; margin-top: 14px;
+        border-radius: 999px;
+        background: var(--go-bg); color: var(--go-text);
+        font-size: 22px; font-weight: 700;
+        display: grid; place-items: center;
+        transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+      }
+      .big-ctl[hidden] { display: none; }
+      .big-ctl:active:not(:disabled) { transform: scale(0.97); }
+      .big-ctl.pause { background: rgba(255, 149, 0, 0.18); color: var(--orange); }
+      .big-ctl:disabled { opacity: 0.35; }
+      @keyframes big-wait-pulse {
+        0% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.45); }
+        70% { box-shadow: 0 0 0 14px rgba(52, 199, 89, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0); }
+      }
+      .big-ctl.waiting { animation: big-wait-pulse 1.6s ease-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .big-ctl { transition: none; }
+        .big-ctl.waiting { animation: none; }
+      }
       @media (prefers-reduced-motion: reduce) {
         .face-track, .view-switch button, .chrono-progress { transition: none; }
       }
@@ -531,6 +600,9 @@
         transition: transform 0.08s ease, opacity 0.15s ease;
       }
       .ctl:active:not(:disabled) { transform: scale(0.97); }
+      /* manual mode: Start lives under the circle, so the bottom
+         bar keeps Reset alone, full width */
+      .controls.manual .ctl-start { display: none; }
       .ctl-reset { background: var(--red-bg); color: var(--red); }
       .ctl-start { background: var(--green-bg); color: var(--green); }
       .ctl-start.pause { background: rgba(255, 149, 0, 0.18); color: var(--orange); }
@@ -730,6 +802,12 @@
         <button class="add-btn" id="addBtn" type="button" aria-label="Aggiungi timer">+</button>
       </div>
 
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Modalità della cascata">
+        <span class="mode-thumb" aria-hidden="true"></span>
+        <button type="button" id="modeAutoBtn" class="active" aria-pressed="true">Automatico</button>
+        <button type="button" id="modeManualBtn" aria-pressed="false">Manuale</button>
+      </div>
+
       <section class="hero" aria-live="polite">
         <div class="ring-wrap" id="ringWrap">
           <div class="face-track" id="faceTrack">
@@ -776,6 +854,7 @@
             </div>
           </div>
         </div>
+        <button class="big-ctl" id="bigBtn" type="button" hidden>Start</button>
         <div class="view-switch" role="group" aria-label="Vista del timer">
           <button type="button" id="viewDigitalBtn" class="active" aria-pressed="true">Digitale</button>
           <button type="button" id="viewChronoBtn" aria-pressed="false">Cronografo</button>
@@ -821,11 +900,11 @@
         </div>
       </div>
       <div id="listHost"></div>
-      <p class="hint">Tocca un timer per modificarlo. Scorri sul cerchio per passare al cronografo. Tieni questa pagina aperta finché la cascata non finisce.</p>
+      <p class="hint" id="hintText">Tocca un timer per modificarlo. Scorri sul cerchio per passare al cronografo. Tieni questa pagina aperta finché la cascata non finisce.</p>
       <div class="spacer"></div>
     </div>
 
-    <div class="controls">
+    <div class="controls" id="controlsBar">
       <button class="ctl ctl-reset" id="resetBtn" type="button">Reset</button>
       <button class="ctl ctl-start" id="startBtn" type="button">Start</button>
     </div>
@@ -962,8 +1041,16 @@
           return SOUNDS[0].label;
         }
 
+        // Cascade mode: "auto" runs timer after timer as before;
+        // "manual" stops after every alarm and waits for the big
+        // Continua button under the circle before the next timer.
+        var mode = "auto"; // auto | manual
+
         // run state
-        var state = "idle"; // idle | running | paused | finished
+        // "waiting" is manual mode between timers: the previous
+        // alarm has finished, `current` is the next timer, ready
+        // but not started yet.
+        var state = "idle"; // idle | running | paused | waiting | finished
         var phase = "timer"; // timer | alarm
         var current = -1;
         var phaseDurationMs = 0;
@@ -978,6 +1065,8 @@
         var ringProg = $("ringProg"), totalLabel = $("totalLabel");
         var startBtn = $("startBtn"), resetBtn = $("resetBtn");
         var addBtn = $("addBtn"), editToggle = $("editToggle");
+        var modeSwitch = $("modeSwitch"), modeAutoBtn = $("modeAutoBtn"), modeManualBtn = $("modeManualBtn");
+        var bigBtn = $("bigBtn"), controlsBar = $("controlsBar"), hintText = $("hintText");
 
         /* ---------- light / dark theme slider ---------- */
         var themeSwitch = $("themeSwitch");
@@ -1111,6 +1200,7 @@
           if (chronoDigital.textContent !== txt) chronoDigital.textContent = txt;
           var label;
           if (state === "idle") label = timers.length ? "Pronto" : "Nessun timer";
+          else if (state === "waiting") label = "Pronto";
           else if (state === "finished") label = "Fatto";
           else if (state === "paused") label = "In pausa";
           else if (phase === "alarm") label = "Allarme";
@@ -1121,7 +1211,7 @@
           if (label.length > 16) label = label.slice(0, 15) + "…";
           label = label.toUpperCase();
           if (chronoPhase.textContent !== label) chronoPhase.textContent = label;
-          chronoSvg.classList.toggle("alarm", state !== "idle" && state !== "finished" && phase === "alarm");
+          chronoSvg.classList.toggle("alarm", state === "running" || state === "paused" ? phase === "alarm" : false);
           chronoSvg.classList.toggle("done", state === "finished");
           var pulsing = state === "running" && phase === "alarm";
           chronoDigital.classList.toggle("pulsing", pulsing);
@@ -1267,16 +1357,30 @@
         var activeOscs = [];
         var bufferCache = {};
         var bufferPromises = {};
+        var bufferFailAt = {};
         var currentSource = null;
         var currentGain = null;
         var playToken = 0;
+        // Background keep-alive: a near-silent looping <audio> element
+        // that plays only while a cascade runs. iOS suspends pages in
+        // the background, but a page with media actually playing is
+        // kept alive much longer, so the timers (and the alarm) can
+        // still fire with the screen locked or another app in front.
+        // It is not a guarantee — iOS can still suspend the page —
+        // hence the hint to keep the app open. Trade-off: like any
+        // media app, it pauses other apps' music while it runs.
+        var keepAliveEl = null;
+        var keepAliveUrl = null;
+        var elementMode = "off"; // off | silent | alarm | preview
+        var activeAlarmId = null; // sound id of the alarm phase, if any
+        var lastAudioWatchdog = 0;
 
         // Every sound in the app — recordings, synth fallback, sheet
         // previews, the alarm and the end-of-cascade gong — is routed
         // through this single master GainNode. Nothing uses an
         // HTMLAudioElement, whose .volume iOS Safari ignores outright.
         function applyAlarmVolume() {
-          if (!audioCtx || !masterGain) return;
+          if (audioCtx && masterGain) {
           var t = audioCtx.currentTime;
           // Cancel any pending automation first, then move to the new
           // level almost immediately: a plain setTargetAtTime queued
@@ -1285,43 +1389,137 @@
           // at the old value even though the slider had moved.
           masterGain.gain.cancelScheduledValues(t);
           masterGain.gain.setTargetAtTime(alarmVolume / 100, t, 0.01);
+          }
+          // The media-element fallback (used when iOS has suspended
+          // WebAudio) ignores .volume on iPhone, so at 0% it must
+          // actually stop; elsewhere keep its level in sync.
+          if (keepAliveEl && (elementMode === "alarm" || elementMode === "preview")) {
+            if (alarmVolume === 0) stopElementSound();
+            else { try { keepAliveEl.volume = Math.min(1, alarmVolume / 100); } catch (e) {} }
+          }
         }
-        function ensureAudio() {
+        var playbackSessionDone = false;
+        function setPlaybackSession() {
           // Ask iOS for the "playback" audio session (Safari 17+):
           // without it WebAudio follows the ringer volume and the
           // silent switch, so the phone's volume buttons appear to do
           // nothing from the web app. With it, the buttons control the
           // alarm like any media app and the silent switch is ignored.
+          // Set it exactly ONCE, from a user gesture, before the
+          // context is created: re-assigning the session type later
+          // (e.g. at alarm time, with no gesture) can make iOS
+          // interrupt the running context, leaving the alarm silent.
+          // Feature-detected: on browsers without the API this is a
+          // no-op and the slider gain still applies.
+          if (playbackSessionDone) return;
+          playbackSessionDone = true;
           try {
-            if (navigator.audioSession) navigator.audioSession.type = "playback";
-          } catch (e) { /* older Safari: slider gain still applies */ }
-          if (!audioCtx) {
-            var AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) {
-              audioCtx = new AC();
-              // Sources -> masterGain -> limiter -> speakers. The
-              // compressor sits after the gain as a limiter, so the
-              // 150% boost gets louder without hard clipping.
-              var comp = audioCtx.createDynamicsCompressor();
-              comp.threshold.value = -12;
-              comp.knee.value = 18;
-              comp.ratio.value = 8;
-              comp.attack.value = 0.003;
-              comp.release.value = 0.25;
-              masterGain = audioCtx.createGain();
-              masterGain.gain.value = alarmVolume / 100;
-              masterGain.connect(comp);
-              comp.connect(audioCtx.destination);
-              masterIn = masterGain;
+            var session = navigator.audioSession;
+            if (session && "type" in session && session.type !== "playback") {
+              session.type = "playback";
             }
-          }
-          // iOS also parks the context in an "interrupted" state
-          // (calls, Siri, screen lock), not just "suspended".
-          if (audioCtx && audioCtx.state !== "running") {
-            var p = audioCtx.resume();
-            if (p && p.catch) p.catch(function () { /* retried on next tap */ });
-          }
+          } catch (e) { /* unsupported: never retry */ }
+        }
+        function createAudioContext() {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          var ctx = new AC();
+          // Sources -> masterGain -> limiter -> speakers. The
+          // compressor sits after the gain as a limiter, so the
+          // 150% boost gets louder without hard clipping. Threshold
+          // is high so normal levels pass through untouched.
+          var comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -6;
+          comp.knee.value = 12;
+          comp.ratio.value = 12;
+          comp.attack.value = 0.003;
+          comp.release.value = 0.25;
+          masterGain = ctx.createGain();
+          masterGain.gain.value = alarmVolume / 100;
+          masterGain.connect(comp);
+          comp.connect(ctx.destination);
+          masterIn = masterGain;
+          audioCtx = ctx;
+          // iOS parks the context in "interrupted" (calls, Siri,
+          // screen lock), not just "suspended". If that happens
+          // mid-alarm, hand the alarm to the media element, which
+          // iOS keeps playing in the background; if it happens
+          // mid-cascade, try to revive the context straight away.
+          ctx.onstatechange = function () {
+            if (audioCtx !== ctx) return;
+            if (ctx.state === "running") { applyAlarmVolume(); return; }
+            if (state === "running" && phase === "alarm" && activeAlarmId &&
+                elementMode !== "alarm" && alarmVolume > 0) {
+              playElementSound(activeAlarmId, 0, "alarm");
+            }
+            if (state === "running" && document.visibilityState === "visible") {
+              resumeAudio(false);
+            }
+          };
+          return ctx;
+        }
+        function recreateAudio() {
+          // Last resort for a context iOS will not revive: throw it
+          // away and build a fresh one. Decoded buffers belong to
+          // the old context, so they are dropped and re-decoded;
+          // the synth covers any gap.
+          var old = audioCtx;
+          audioCtx = null; masterIn = null; masterGain = null;
+          currentSource = null; currentGain = null;
+          bufferCache = {}; bufferPromises = {}; bufferFailAt = {};
+          if (old) { try { old.close(); } catch (e) { /* already gone */ } }
+          var ctx = createAudioContext();
+          if (ctx) preloadSounds();
+          return ctx;
+        }
+        function resumeAudio(fromGesture) {
+          if (!audioCtx) return;
+          if (audioCtx.state === "closed") { recreateAudio(); }
+          if (!audioCtx || audioCtx.state === "running") return;
+          var ctx = audioCtx;
+          try {
+            var p = ctx.resume();
+            if (p && p.catch) p.catch(function () {
+              // A resume refused inside a real user gesture means
+              // this context is dead: rebuild it while we still
+              // have the gesture. Outside a gesture, the media
+              // element fallback and the next tap cover us.
+              if (fromGesture && audioCtx === ctx && ctx.state !== "running") {
+                recreateAudio();
+                if (audioCtx) {
+                  var p2 = audioCtx.resume();
+                  if (p2 && p2.catch) p2.catch(function () { /* element fallback */ });
+                }
+              }
+            });
+          } catch (e) { /* retried on next tap / watchdog */ }
+        }
+        function ensureAudio(fromGesture) {
+          if (!audioCtx) createAudioContext();
+          else if (audioCtx.state === "closed") recreateAudio();
+          resumeAudio(!!fromGesture);
           return audioCtx;
+        }
+        // Called on every user gesture (tap, key, Start, Continua,
+        // preview, volume slider): create/resume the context while
+        // iOS still counts it as user-activated, play a one-frame
+        // silent buffer (the classic iOS unlock), re-assert the
+        // slider level and make sure the recordings are decoded.
+        function unlockAudio() {
+          var wasRunning = audioCtx && audioCtx.state === "running";
+          setPlaybackSession();
+          ensureAudio(true);
+          if (audioCtx && !wasRunning) {
+            try {
+              var buf = audioCtx.createBuffer(1, 1, 22050);
+              var src = audioCtx.createBufferSource();
+              src.buffer = buf;
+              src.connect(audioCtx.destination);
+              src.start(0);
+            } catch (e) { /* unlock blip is best-effort */ }
+          }
+          applyAlarmVolume();
+          preloadSounds();
         }
         function soundDef(id) {
           for (var i = 0; i < SOUNDS.length; i++) if (SOUNDS[i].id === id) return SOUNDS[i];
@@ -1332,38 +1530,190 @@
           if (!def.file || !ensureAudio()) return Promise.resolve(null);
           if (bufferCache[id]) return Promise.resolve(bufferCache[id]);
           if (bufferPromises[id]) return bufferPromises[id];
+          if (bufferFailAt[id] && Date.now() - bufferFailAt[id] < 8000) {
+            return Promise.resolve(null);
+          }
+          var ctx = audioCtx;
           bufferPromises[id] = fetch(def.file).then(function (r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
             return r.arrayBuffer();
           }).then(function (ab) {
             return new Promise(function (resolve, reject) {
-              var p = audioCtx.decodeAudioData(ab, resolve, reject);
+              var p = ctx.decodeAudioData(ab, resolve, reject);
               if (p && p.catch) p.catch(reject);
             });
           }).then(function (buf) {
+            if (audioCtx !== ctx) return null; // context was rebuilt
             bufferCache[id] = buf;
             return buf;
-          }).catch(function () { return null; });
+          }).catch(function () {
+            // Forget the failure so a later tap can retry (e.g. the
+            // network came back); the synth covers the meantime.
+            delete bufferPromises[id];
+            bufferFailAt[id] = Date.now();
+            return null;
+          });
           return bufferPromises[id];
         }
         function preloadSounds() {
           if (!ensureAudio()) return;
           SOUNDS.forEach(function (s) { if (s.file) loadBuffer(s.id); });
         }
-        // Warm the recordings on the first interaction, so previews and
-        // the first alarm start instantly.
-        document.addEventListener("pointerdown", preloadSounds, { once: true });
-        document.addEventListener("keydown", preloadSounds, { once: true });
-        // Keep reviving the context on later taps too: if iOS
-        // interrupted it (call, lock screen), the next touch brings
-        // the alarm audio — at the current slider level — back.
-        document.addEventListener("pointerdown", function () {
-          if (audioCtx && audioCtx.state !== "running") {
-            ensureAudio();
-            applyAlarmVolume();
-          }
-        });
+        // Unlock/revive audio on EVERY gesture, not just the first:
+        // iOS can interrupt the context at any time (call, Siri,
+        // lock screen, another app's audio), and a context created
+        // or resumed outside a gesture may stay silent. The first
+        // gesture also decodes the recordings, so previews and the
+        // first alarm start instantly.
+        document.addEventListener("pointerdown", unlockAudio, { passive: true });
+        document.addEventListener("touchend", unlockAudio, { passive: true });
+        document.addEventListener("keydown", unlockAudio);
 
+        /* ----- background keep-alive + media-element fallback ----- */
+        var elementSoundId = null;
+        var elementToken = 0;
+        var elementSeconds = 0;
+        function silentLoopUrl() {
+          if (keepAliveUrl) return keepAliveUrl;
+          // 2s of 40Hz at -52dB: inaudible, but real audio, so iOS
+          // treats the page as playing media instead of suspending
+          // it. Generated here so the single HTML file needs no
+          // extra asset.
+          try {
+            var rate = 8000, frames = rate * 2;
+            var buf = new ArrayBuffer(44 + frames * 2);
+            var v = new DataView(buf);
+            function wstr(off, str) {
+              for (var i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i));
+            }
+            wstr(0, "RIFF"); v.setUint32(4, 36 + frames * 2, true);
+            wstr(8, "WAVE"); wstr(12, "fmt ");
+            v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+            v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+            v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+            v.setUint16(34, 16, true); wstr(36, "data");
+            v.setUint32(40, frames * 2, true);
+            for (var i = 0; i < frames; i++) {
+              var sample = Math.round(Math.sin(2 * Math.PI * 40 * i / rate) * 0.0025 * 32767);
+              v.setInt16(44 + i * 2, sample, true);
+            }
+            keepAliveUrl = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+          } catch (e) { keepAliveUrl = null; }
+          return keepAliveUrl;
+        }
+        function ensureKeepAliveEl() {
+          if (keepAliveEl) return keepAliveEl;
+          var el = document.createElement("audio");
+          el.setAttribute("playsinline", "");
+          el.preload = "auto";
+          el.loop = true;
+          // If the recording cannot be loaded (e.g. the single HTML
+          // file was uploaded without its assets/), fall back to
+          // the synth so the alarm is still heard.
+          el.addEventListener("error", function () {
+            if ((elementMode === "alarm" || elementMode === "preview") &&
+                elementToken === playToken && elementSoundId) {
+              var id = elementSoundId;
+              elementMode = "off"; elementSoundId = null;
+              startSynth(id, elementSeconds);
+              if (state === "running") startKeepAlive();
+            }
+          }, true);
+          keepAliveEl = el;
+          try {
+            if ("mediaSession" in navigator) {
+              navigator.mediaSession.metadata = new MediaMetadata({
+                title: "Cascade Timer", artist: "Timer in cascata"
+              });
+              navigator.mediaSession.setActionHandler("play", function () {
+                if (state === "paused") resumeRun();
+                else if (state === "waiting") continueRun();
+              });
+              navigator.mediaSession.setActionHandler("pause", function () {
+                if (state === "running") pauseRun();
+              });
+            }
+          } catch (e) { /* lock-screen controls are a bonus */ }
+          return el;
+        }
+        function setMediaSessionState(playing) {
+          try {
+            if ("mediaSession" in navigator) {
+              navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+            }
+          } catch (e) { /* optional */ }
+        }
+        // Start (or restart) the near-silent loop. Called from the
+        // Start/Continua/Riprendi gestures, where iOS allows media
+        // playback to begin, and by the watchdog if it ever pauses.
+        function startKeepAlive() {
+          if (elementMode === "alarm" || elementMode === "preview") return;
+          var url = silentLoopUrl();
+          if (!url) return;
+          var el = ensureKeepAliveEl();
+          if (elementMode !== "silent" || el.paused) {
+            if (el.getAttribute("src") !== url) el.src = url;
+            el.loop = true;
+            try { el.volume = 1; } catch (e) { /* iOS ignores it */ }
+            elementMode = "silent"; elementSoundId = null;
+            var p = el.play();
+            if (p && p.catch) p.catch(function () {
+              if (elementMode === "silent") elementMode = "off";
+            });
+          }
+          setMediaSessionState(true);
+        }
+        function stopKeepAlive() {
+          elementMode = "off"; elementSoundId = null;
+          if (keepAliveEl) { try { keepAliveEl.pause(); } catch (e) {} }
+          setMediaSessionState(false);
+        }
+        // Play a recording through the media element instead of
+        // WebAudio. Used when iOS has suspended/interrupted the
+        // AudioContext (background, lock screen): the element keeps
+        // sounding at the phone's media volume. The slider level
+        // applies where the platform honours element volume.
+        function playElementSound(id, seconds, mode, token) {
+          var def = soundDef(id);
+          if (!def.file) return false;
+          var el = ensureKeepAliveEl();
+          elementMode = mode; elementSoundId = id;
+          elementToken = token || playToken;
+          elementSeconds = seconds;
+          el.src = def.file;
+          el.loop = true;
+          try { el.volume = Math.min(1, alarmVolume / 100); } catch (e) {}
+          if (seconds > 0) {
+            clearTimeout(previewTimer);
+            previewTimer = setTimeout(function () { stopCurrentSound(); }, seconds * 1000);
+          }
+          var p = el.play();
+          if (p && p.catch) p.catch(function () {
+            if (elementToken === playToken && elementMode === mode) {
+              elementMode = "off"; elementSoundId = null;
+              startSynth(id, seconds);
+              if (state === "running" && mode === "alarm") startKeepAlive();
+            }
+          });
+          setMediaSessionState(true);
+          return true;
+        }
+        function stopElementSound() {
+          if (elementMode !== "alarm" && elementMode !== "preview") return;
+          elementMode = "off"; elementSoundId = null;
+          if (state === "running") startKeepAlive();
+          else if (keepAliveEl) {
+            try { keepAliveEl.pause(); } catch (e) {}
+            setMediaSessionState(false);
+          }
+        }
+        function stopCurrentSound() {
+          clearInterval(alarmBeepTimer); alarmBeepTimer = null;
+          clearTimeout(previewTimer); previewTimer = null;
+          stopSource(0.05);
+          stopTones();
+          stopElementSound();
+        }
         function stopSource(fadeSec) {
           if (!currentSource) return;
           var src = currentSource, gain = currentGain;
@@ -1388,30 +1738,53 @@
           src.start();
           currentSource = src; currentGain = gain;
           if (seconds > 0) {
-            previewTimer = setTimeout(function () { stopSource(0.18); }, seconds * 1000);
+            previewTimer = setTimeout(function () { stopCurrentSound(); }, seconds * 1000);
           }
         }
         // Plays a sound looping (alarm) or for a few seconds (preview).
-        function playSound(id, seconds) {
-          ensureAudio();
+        // Three layers, so it is heard in every iOS state:
+        //  1. WebAudio recording, when the context is running
+        //     (slider volume, limiter, seamless loop);
+        //  2. the media element, when iOS has suspended WebAudio
+        //     (background / lock screen) — phone media volume;
+        //  3. the synth, when the recording cannot be loaded at
+        //     all (e.g. single HTML file without its assets/).
+        // If the recording is still decoding, the synth starts
+        // immediately and hands over when the buffer is ready, so
+        // the alarm is never delayed or silent.
+        function playSound(id, seconds, fromGesture) {
+          if (fromGesture) unlockAudio(); else ensureAudio(false);
           // Re-assert the slider level at every playback start, so a
           // preview, alarm or finish gong can never sound at a stale
           // gain left over from before the slider moved.
           applyAlarmVolume();
           var token = ++playToken;
-          stopSource(0.03);
-          stopTones();
-          clearInterval(alarmBeepTimer); alarmBeepTimer = null;
-          clearTimeout(previewTimer); previewTimer = null;
-          if (id === "vibrazione" || !audioCtx) {
-            if (id !== "vibrazione") startSynth(id, seconds);
-            return;
+          stopCurrentSound();
+          if (id === "vibrazione") return;
+          var def = soundDef(id);
+          if (audioCtx && audioCtx.state === "running") {
+            if (bufferCache[id]) { startBufferLoop(bufferCache[id], seconds); return; }
+            if (!def.file) { startSynth(id, seconds); return; }
+            startSynth(id, seconds);
+            var startedAt = Date.now();
+            loadBuffer(id).then(function (buffer) {
+              if (token !== playToken || !buffer) return;
+              var remaining = seconds > 0 ? seconds - (Date.now() - startedAt) / 1000 : 0;
+              if (seconds > 0 && remaining < 0.25) return;
+              clearInterval(alarmBeepTimer); alarmBeepTimer = null;
+              clearTimeout(previewTimer); previewTimer = null;
+              stopTones();
+              if (audioCtx && audioCtx.state === "running") startBufferLoop(buffer, remaining);
+              else if (alarmVolume > 0) {
+                playElementSound(id, remaining, seconds > 0 ? "preview" : "alarm", token);
+              }
+            });
+          } else if (def.file && alarmVolume > 0) {
+            playElementSound(id, seconds, seconds > 0 ? "preview" : "alarm", token);
+            loadBuffer(id); // ready for next time, once WebAudio revives
+          } else {
+            startSynth(id, seconds);
           }
-          loadBuffer(id).then(function (buffer) {
-            if (token !== playToken) return; // superseded or stopped
-            if (buffer) startBufferLoop(buffer, seconds);
-            else startSynth(id, seconds);
-          });
         }
         function startSynth(id, seconds) {
           var len = playPattern(id);
@@ -1470,24 +1843,24 @@
           switch (soundId) {
             case "sirena":
               // motor siren: wind-up from a low growl and back down, 3s cycle
-              simpleTone(260, 3, 0, { vol: 0.22, type: "triangle", slideTo: 650, attack: 0.2 });
-              simpleTone(130, 3, 0, { vol: 0.1, type: "sine", slideTo: 325, attack: 0.2 });
+              simpleTone(260, 3, 0, { vol: 0.34, type: "triangle", slideTo: 650, attack: 0.2 });
+              simpleTone(130, 3, 0, { vol: 0.16, type: "sine", slideTo: 325, attack: 0.2 });
               return 3000;
             case "triangolo":
               for (i = 0; i < 4; i++) {
-                simpleTone(3600, 0.8, i * 0.91, { vol: 0.13, attack: 0.004 });
-                simpleTone(5400, 0.4, i * 0.91, { vol: 0.03, attack: 0.004 });
+                simpleTone(3600, 0.8, i * 0.91, { vol: 0.22, attack: 0.004 });
+                simpleTone(5400, 0.4, i * 0.91, { vol: 0.06, attack: 0.004 });
               }
               return 3640;
             case "sveglia":
-              for (i = 0; i < 16; i++) simpleTone(4300, 0.055, i * 0.075, { vol: 0.11, attack: 0.004 });
+              for (i = 0; i < 16; i++) { simpleTone(4300, 0.055, i * 0.075, { vol: 0.3, attack: 0.004 }); simpleTone(2150, 0.055, i * 0.075, { vol: 0.14, attack: 0.004 }); }
               return 1300;
             case "tantan":
               // soft descending marimba pair, repeated every 1.5s
-              simpleTone(523.25, 1.0, 0, { vol: 0.13, attack: 0.005 });
-              simpleTone(1046.5, 0.35, 0, { vol: 0.025, attack: 0.004 });
-              simpleTone(349.23, 1.1, 0.32, { vol: 0.16, attack: 0.005 });
-              simpleTone(698.46, 0.4, 0.32, { vol: 0.04, attack: 0.004 });
+              simpleTone(523.25, 1.0, 0, { vol: 0.24, attack: 0.005 });
+              simpleTone(1046.5, 0.35, 0, { vol: 0.05, attack: 0.004 });
+              simpleTone(349.23, 1.1, 0.32, { vol: 0.28, attack: 0.005 });
+              simpleTone(698.46, 0.4, 0.32, { vol: 0.08, attack: 0.004 });
               return 1500;
             case "corno":
               deepTone(232, 2.8, 0, 0.5);
@@ -1498,7 +1871,7 @@
             case "vibrazione":
               return 1500;
             default:
-              for (i = 0; i < 16; i++) simpleTone(4300, 0.055, i * 0.075, { vol: 0.11, attack: 0.004 });
+              for (i = 0; i < 16; i++) { simpleTone(4300, 0.055, i * 0.075, { vol: 0.3, attack: 0.004 }); simpleTone(2150, 0.055, i * 0.075, { vol: 0.14, attack: 0.004 }); }
               return 1300;
           }
         }
@@ -1515,15 +1888,16 @@
           try { navigator.vibrate(v.pattern); } catch (e) { /* unsupported */ }
         }
         function previewSound(soundId) {
-          preloadSounds();
-          playSound(soundId, soundDef(soundId).preview);
+          unlockAudio();
+          playSound(soundId, soundDef(soundId).preview, true);
           // Preview the vibration beat too, for every sound, so it can
           // actually be felt/tested where the device allows it.
           buzz(soundId);
         }
         function startAlarmSound(soundId) {
           stopAlarmSound();
-          playSound(soundId, 0);
+          activeAlarmId = soundId;
+          playSound(soundId, 0, false);
           if (canVibrate) {
             var v = VIBE[soundId] || VIBE.sveglia;
             buzz(soundId);
@@ -1532,11 +1906,9 @@
         }
         function stopAlarmSound() {
           playToken++;
-          clearInterval(alarmBeepTimer); alarmBeepTimer = null;
+          activeAlarmId = null;
           clearInterval(alarmVibeTimer); alarmVibeTimer = null;
-          clearTimeout(previewTimer); previewTimer = null;
-          stopSource(0.06);
-          stopTones();
+          stopCurrentSound();
           if (navigator.vibrate) navigator.vibrate(0);
         }
 
@@ -1572,9 +1944,9 @@
           updateVolumeUI();
           // Live: the master gain follows the finger, so a sound
           // already playing (preview or running alarm) changes level
-          // in real time. ensureAudio also revives an interrupted
+          // in real time. unlockAudio also revives an interrupted
           // context and re-requests the playback session.
-          ensureAudio();
+          unlockAudio();
           applyAlarmVolume();
         });
         // On release, a short taste of the first timer's sound at the new
@@ -1585,24 +1957,57 @@
         volumeSlider.addEventListener("change", function () {
           if (state !== "idle" && state !== "finished") return;
           var id = timers.length && timers[0].sound !== "vibrazione" ? timers[0].sound : "sveglia";
-          playSound(id, Math.min(soundDef(id).preview || 2, 2));
+          playSound(id, Math.min(soundDef(id).preview || 2, 2), true);
         });
         updateVolumeUI();
 
-        /* ---------- wake lock ---------- */
+        /* ---------- wake lock + background recovery ---------- */
         var wakeLock = null;
+        var wakeLockPending = false;
         function requestWakeLock() {
-          if (!("wakeLock" in navigator)) return;
+          // Keep the screen on while a cascade runs: with the screen
+          // on and the page in front, iOS never gets the chance to
+          // suspend the timers or the audio.
+          if (!("wakeLock" in navigator) || wakeLock || wakeLockPending) return;
+          if (document.visibilityState !== "visible") return;
+          wakeLockPending = true;
           navigator.wakeLock.request("screen").then(function (lock) {
+            wakeLockPending = false;
+            if (state !== "running") {
+              lock.release().catch(function () {});
+              return;
+            }
             wakeLock = lock;
-          }).catch(function () { /* not critical */ });
+            lock.addEventListener("release", function () {
+              if (wakeLock === lock) wakeLock = null;
+            });
+          }).catch(function () { wakeLockPending = false; });
         }
         function releaseWakeLock() {
           if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
         }
-        document.addEventListener("visibilitychange", function () {
-          if (document.visibilityState === "visible" && state === "running") requestWakeLock();
-        });
+        // Coming back from background / lock screen: revive audio,
+        // re-take the wake lock, fast-forward through any phases
+        // that elapsed while away (landing in the right timer or
+        // alarm, or in manual waiting / finished), and make sure
+        // an alarm that should be sounding actually is.
+        function onReturnToForeground() {
+          if (document.visibilityState !== "visible") return;
+          if (state === "running") {
+            requestWakeLock();
+            resumeAudio(false);
+            advanceToNow();
+            if (state === "running") {
+              if (elementMode === "off") startKeepAlive();
+              lastAudioWatchdog = 0;
+              watchdogAudio();
+            }
+          }
+          renderAll();
+        }
+        document.addEventListener("visibilitychange", onReturnToForeground);
+        window.addEventListener("pageshow", onReturnToForeground);
+        window.addEventListener("focus", onReturnToForeground);
 
         /* ---------- rendering ---------- */
         function renderList() {
@@ -1617,12 +2022,14 @@
               var cls = "row";
               var badge = "";
               var idxContent = String(i + 1);
-              if ((state === "running" || state === "paused") && i === current) {
-                cls += " current" + (phase === "alarm" ? " alarm-row" : "");
-                badge = phase === "alarm"
-                  ? '<span class="row-badge alarm">Allarme</span>'
-                  : '<span class="row-badge">' + (state === "paused" ? "In pausa" : "In corso") + "</span>";
-              } else if (state === "finished" || ((state === "running" || state === "paused") && i < current)) {
+              if ((state === "running" || state === "paused" || state === "waiting") && i === current) {
+                cls += " current" + (state !== "waiting" && phase === "alarm" ? " alarm-row" : "");
+                badge = state === "waiting"
+                  ? '<span class="row-badge">Pronto</span>'
+                  : phase === "alarm"
+                    ? '<span class="row-badge alarm">Allarme</span>'
+                    : '<span class="row-badge">' + (state === "paused" ? "In pausa" : "In corso") + "</span>";
+              } else if (state === "finished" || ((state === "running" || state === "paused" || state === "waiting") && i < current)) {
                 cls += " done-row";
                 idxContent = "✓";
               }
@@ -1654,8 +2061,8 @@
           var d = "";
           timers.forEach(function (t, i) {
             var c = "dot";
-            if ((state === "running" || state === "paused") && i === current) c += " current" + (phase === "alarm" ? " alarm" : "");
-            else if (state === "finished" || ((state === "running" || state === "paused") && i < current)) c += " done";
+            if ((state === "running" || state === "paused" || state === "waiting") && i === current) c += " current" + (state !== "waiting" && phase === "alarm" ? " alarm" : "");
+            else if (state === "finished" || ((state === "running" || state === "paused" || state === "waiting") && i < current)) c += " done";
             d += '<span class="' + c + '"></span>';
           });
           dotsEl.innerHTML = d;
@@ -1684,6 +2091,16 @@
             heroSub.textContent = "Cascata completata";
             ringProg.classList.add("done");
             frac = 1;
+          } else if (state === "waiting") {
+            // manual mode, between timers: show the next one, full
+            // ring, ready to start on Continua
+            var nt = timers[current];
+            phaseLabel.textContent = "Pronto · " + (nt.name
+              ? nt.name + " · " + (current + 1) + "/" + timers.length
+              : "Timer " + (current + 1) + " di " + timers.length);
+            bigTime.textContent = fmtClock(nt.duration);
+            heroSub.textContent = "Premi Continua per partire";
+            frac = 1;
           } else {
             var t = timers[current];
             frac = phaseDurationMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseDurationMs)) : 0;
@@ -1695,7 +2112,8 @@
               ringProg.classList.add("alarm");
               if (state === "running") { phaseLabel.classList.add("pulsing"); bigTime.classList.add("pulsing"); }
               heroSub.textContent = current + 1 < timers.length
-                ? "Poi: " + timerLabel(timers[current + 1], current + 1) + " " + fmtClock(timers[current + 1].duration)
+                ? (mode === "manual" ? "Poi si ferma · prossimo: " : "Poi: ") +
+                  timerLabel(timers[current + 1], current + 1) + " " + fmtClock(timers[current + 1].duration)
                 : "Ultimo allarme";
             } else {
               phaseLabel.textContent = t.name
@@ -1704,25 +2122,57 @@
               heroSub.textContent = t.alarm > 0
                 ? "Poi: allarme " + fmtFriendly(t.alarm) + " · " + soundLabel(t.sound)
                 : (current + 1 < timers.length
-                    ? "Poi: " + timerLabel(timers[current + 1], current + 1) + " " + fmtClock(timers[current + 1].duration)
+                    ? (mode === "manual" ? "Poi si ferma · prossimo: " : "Poi: ") +
+                      timerLabel(timers[current + 1], current + 1) + " " + fmtClock(timers[current + 1].duration)
                     : "Ultimo timer");
             }
-            if (state === "paused") heroSub.textContent = "In pausa · " + heroSub.textContent;
+            if (mode === "manual") {
+              // Manual mode stays clean while time runs: just the
+              // duration, no "poi si ferma / prossimo" line.
+              heroSub.textContent = state === "paused" ? "In pausa" : "";
+            } else if (state === "paused") {
+              heroSub.textContent = "In pausa · " + heroSub.textContent;
+            }
           }
           ringProg.style.strokeDashoffset = (CIRC * (1 - frac)).toFixed(2);
           updateChrono(
             state === "idle" ? totalSeconds() * 1000 :
-            state === "finished" ? 0 : remainingMs, frac);
+            state === "finished" ? 0 :
+            state === "waiting" ? timers[current].duration * 1000 : remainingMs, frac);
         }
 
         function renderControls() {
-          var busy = state === "running" || state === "paused";
+          var busy = state === "running" || state === "paused" || state === "waiting";
           startBtn.classList.toggle("pause", state === "running");
           startBtn.textContent =
             state === "running" ? "Pausa" :
             state === "paused" ? "Riprendi" :
             state === "finished" ? "Ricomincia" : "Start";
           startBtn.disabled = !timers.length;
+          // manual mode: the big button under the circle takes over
+          // Start's job (first press Start, then Continua after
+          // every alarm; Pausa/Riprendi while a timer runs), and
+          // the bottom bar keeps Reset alone
+          bigBtn.hidden = mode !== "manual";
+          bigBtn.classList.toggle("pause", state === "running");
+          bigBtn.classList.toggle("waiting", state === "waiting");
+          bigBtn.textContent =
+            state === "running" ? "Pausa" :
+            state === "paused" ? "Riprendi" :
+            state === "waiting" ? "Continua" :
+            state === "finished" ? "Ricomincia" : "Start";
+          bigBtn.disabled = !timers.length;
+          controlsBar.classList.toggle("manual", mode === "manual");
+          modeSwitch.classList.toggle("manual", mode === "manual");
+          modeAutoBtn.classList.toggle("active", mode === "auto");
+          modeManualBtn.classList.toggle("active", mode === "manual");
+          modeAutoBtn.setAttribute("aria-pressed", mode === "auto" ? "true" : "false");
+          modeManualBtn.setAttribute("aria-pressed", mode === "manual" ? "true" : "false");
+          hintText.textContent = state === "running"
+            ? "Schermo tenuto acceso durante la cascata. Per sicurezza tieni l’app aperta: se la chiudi o blocchi il telefono, iOS può ritardare l’allarme."
+            : mode === "manual"
+            ? "In manuale la cascata si ferma dopo ogni allarme: premi Continua sotto il cerchio per far partire il timer successivo. Tieni l’app aperta finché non finisci."
+            : "Tocca un timer per modificarlo. Scorri sul cerchio per passare al cronografo. Tieni l’app aperta finché la cascata non finisce: in background iOS può ritardare l’allarme.";
           resetBtn.disabled = state === "idle";
           addBtn.disabled = busy;
           editToggle.disabled = busy || !timers.length;
@@ -1733,43 +2183,125 @@
         function renderAll() { renderList(); renderHero(); renderControls(); }
 
         /* ---------- cascade engine ---------- */
-        function startPhase(kind) {
+        // Phases are scheduled by absolute time (endAt), never by
+        // counting ticks, so throttled/suspended timers in the
+        // background cannot make the cascade drift: whenever the
+        // page wakes up, advanceToNow() fast-forwards through every
+        // phase that elapsed meanwhile and lands in the right one.
+        function startPhase(kind, atMs) {
           phase = kind;
           var sec = kind === "timer" ? timers[current].duration : timers[current].alarm;
           phaseDurationMs = sec * 1000;
-          remainingMs = phaseDurationMs;
-          endAt = Date.now() + remainingMs;
-          if (kind === "alarm") startAlarmSound(timers[current].sound); else stopAlarmSound();
+          endAt = (atMs || Date.now()) + phaseDurationMs;
+          remainingMs = Math.max(0, endAt - Date.now());
+          if (kind === "alarm") {
+            // An alarm phase already entirely in the past (the page
+            // was suspended through it) stays silent; the catch-up
+            // loop moves straight on to the next phase.
+            if (remainingMs > 0) startAlarmSound(timers[current].sound);
+            else activeAlarmId = timers[current].sound;
+          } else {
+            stopAlarmSound();
+          }
           renderAll();
         }
-        function nextStep() {
+        function nextStep(atMs) {
           if (phase === "timer" && timers[current].alarm > 0) {
-            startPhase("alarm");
+            startPhase("alarm", atMs);
             return;
           }
           stopAlarmSound();
           current += 1;
           if (current >= timers.length) {
             finish();
+          } else if (mode === "manual") {
+            enterWaiting();
           } else {
-            startPhase("timer");
+            startPhase("timer", atMs);
+          }
+        }
+        function advanceToNow() {
+          var guard = 0;
+          while (state === "running" && Date.now() >= endAt && guard++ < 1000) {
+            nextStep(endAt);
+          }
+          if (state === "running") remainingMs = Math.max(0, endAt - Date.now());
+        }
+        // Manual mode: the alarm is over, everything stops here.
+        // `current` already points at the next timer; it starts
+        // only when the user presses Continua.
+        function enterWaiting() {
+          clearInterval(tickTimer); tickTimer = null;
+          state = "waiting";
+          phase = "timer";
+          phaseDurationMs = timers[current].duration * 1000;
+          remainingMs = phaseDurationMs;
+          stopAlarmSound();
+          stopKeepAlive();
+          releaseWakeLock();
+          if (navigator.vibrate) navigator.vibrate(250);
+          renderAll();
+        }
+        function continueRun() {
+          unlockAudio();
+          state = "running";
+          startKeepAlive();
+          requestWakeLock();
+          startPhase("timer");
+          clearInterval(tickTimer);
+          tickTimer = setInterval(tick, 50);
+        }
+        // Switching mode mid-cascade takes effect at the next timer
+        // boundary; switching back to Automatico while waiting
+        // simply lets the cascade carry on by itself.
+        function setMode(m) {
+          if (mode === m) return;
+          mode = m;
+          if (state === "waiting" && mode === "auto") {
+            continueRun();
+          } else {
+            renderAll();
+          }
+        }
+        // While a cascade runs, keep checking (about once a second)
+        // that the audio plumbing is still alive: revive a context
+        // iOS interrupted, restart a keep-alive loop it paused,
+        // and re-sound an alarm that should be audible but is not.
+        function watchdogAudio() {
+          var now = Date.now();
+          if (now - lastAudioWatchdog < 1200) return;
+          lastAudioWatchdog = now;
+          if (state !== "running") return;
+          if (audioCtx && audioCtx.state !== "running" &&
+              document.visibilityState === "visible") {
+            resumeAudio(false);
+          }
+          if (elementMode === "off") {
+            startKeepAlive();
+          } else if (keepAliveEl && keepAliveEl.paused &&
+                     (elementMode === "silent" || elementMode === "alarm")) {
+            var p = keepAliveEl.play();
+            if (p && p.catch) p.catch(function () { /* next tick retries */ });
+          }
+          if (phase === "alarm" && activeAlarmId && activeAlarmId !== "vibrazione" &&
+              alarmVolume > 0 && elementMode !== "alarm" &&
+              !currentSource && !alarmBeepTimer) {
+            playSound(activeAlarmId, 0, false);
           }
         }
         function tick() {
-          remainingMs = endAt - Date.now();
-          if (remainingMs <= 0) {
-            remainingMs = 0;
-            nextStep();
-            return;
-          }
+          advanceToNow();
+          if (state !== "running") return;
+          watchdogAudio();
           renderHero();
         }
         function beginRun() {
           if (!timers.length) return;
-          preloadSounds();
+          unlockAudio();
           editMode = false;
           state = "running";
           current = 0;
+          startKeepAlive();
           requestWakeLock();
           startPhase("timer");
           clearInterval(tickTimer);
@@ -1778,15 +2310,17 @@
         function pauseRun() {
           remainingMs = Math.max(0, endAt - Date.now());
           clearInterval(tickTimer); tickTimer = null;
-          stopAlarmSound();
-          releaseWakeLock();
           state = "paused";
+          stopAlarmSound();
+          stopKeepAlive();
+          releaseWakeLock();
           renderAll();
         }
         function resumeRun() {
-          ensureAudio();
+          unlockAudio();
           state = "running";
           endAt = Date.now() + remainingMs;
+          startKeepAlive();
           if (phase === "alarm") startAlarmSound(timers[current].sound);
           requestWakeLock();
           clearInterval(tickTimer);
@@ -1795,19 +2329,29 @@
         }
         function finish() {
           clearInterval(tickTimer); tickTimer = null;
-          stopAlarmSound();
-          releaseWakeLock();
           state = "finished";
           current = timers.length;
+          stopAlarmSound();
+          releaseWakeLock();
           if (navigator.vibrate) navigator.vibrate([350, 120, 350]);
-          playSound("gong", 2.5);
+          playSound("gong", 2.5, false);
+          if (elementMode === "preview" || elementMode === "alarm") {
+            // The gong is sounding through the media element
+            // (WebAudio suspended): let it finish, then release.
+            setTimeout(function () {
+              if (state === "finished") stopKeepAlive();
+            }, 2700);
+          } else {
+            stopKeepAlive();
+          }
           renderAll();
         }
         function resetRun() {
           clearInterval(tickTimer); tickTimer = null;
-          stopAlarmSound();
-          releaseWakeLock();
           state = "idle";
+          stopAlarmSound();
+          stopKeepAlive();
+          releaseWakeLock();
           phase = "timer";
           current = -1;
           remainingMs = 0;
@@ -1818,6 +2362,44 @@
           if (state === "idle" || state === "finished") beginRun();
           else if (state === "running") pauseRun();
           else if (state === "paused") resumeRun();
+        });
+        // manual mode's big button under the circle
+        bigBtn.addEventListener("click", function () {
+          if (state === "idle" || state === "finished") beginRun();
+          else if (state === "waiting") continueRun();
+          else if (state === "running") pauseRun();
+          else if (state === "paused") resumeRun();
+        });
+
+        /* ---------- auto / manual mode slider ---------- */
+        var modeDrag = null;
+        var suppressModeClick = false;
+        modeSwitch.addEventListener("pointerdown", function (e) {
+          modeDrag = { x: e.clientX, moved: false };
+        });
+        modeSwitch.addEventListener("pointermove", function (e) {
+          if (modeDrag && Math.abs(e.clientX - modeDrag.x) > 8) modeDrag.moved = true;
+        });
+        modeSwitch.addEventListener("pointerup", function (e) {
+          if (modeDrag && modeDrag.moved) {
+            var rect = modeSwitch.getBoundingClientRect();
+            setMode(e.clientX > rect.left + rect.width / 2 ? "manual" : "auto");
+            suppressModeClick = true;
+          }
+          modeDrag = null;
+        });
+        modeSwitch.addEventListener("pointercancel", function () { modeDrag = null; });
+        modeAutoBtn.addEventListener("click", function () {
+          if (suppressModeClick) { suppressModeClick = false; return; }
+          setMode("auto");
+        });
+        modeManualBtn.addEventListener("click", function () {
+          if (suppressModeClick) { suppressModeClick = false; return; }
+          setMode("manual");
+        });
+        modeSwitch.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowLeft") { e.preventDefault(); setMode("auto"); modeAutoBtn.focus(); }
+          else if (e.key === "ArrowRight") { e.preventDefault(); setMode("manual"); modeManualBtn.focus(); }
         });
         resetBtn.addEventListener("click", resetRun);
         addBtn.addEventListener("click", function () { openSheet(null); });
@@ -2059,7 +2641,7 @@
         });
 
         function openSheet(timer) {
-          preloadSounds();
+          unlockAudio();
           editingId = timer ? timer.id : null;
           // Editing: the timer's own settings. New timer: the same
           // settings as the previous one (last saved, else the last in

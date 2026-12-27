@@ -1271,22 +1271,56 @@
         var currentGain = null;
         var playToken = 0;
 
+        // Every sound in the app — recordings, synth fallback, sheet
+        // previews, the alarm and the end-of-cascade gong — is routed
+        // through this single master GainNode. Nothing uses an
+        // HTMLAudioElement, whose .volume iOS Safari ignores outright.
+        function applyAlarmVolume() {
+          if (!audioCtx || !masterGain) return;
+          var t = audioCtx.currentTime;
+          // Cancel any pending automation first, then move to the new
+          // level almost immediately: a plain setTargetAtTime queued
+          // behind older events (or scheduled while iOS had the
+          // context interrupted) could leave the audible level stuck
+          // at the old value even though the slider had moved.
+          masterGain.gain.cancelScheduledValues(t);
+          masterGain.gain.setTargetAtTime(alarmVolume / 100, t, 0.01);
+        }
         function ensureAudio() {
+          // Ask iOS for the "playback" audio session (Safari 17+):
+          // without it WebAudio follows the ringer volume and the
+          // silent switch, so the phone's volume buttons appear to do
+          // nothing from the web app. With it, the buttons control the
+          // alarm like any media app and the silent switch is ignored.
+          try {
+            if (navigator.audioSession) navigator.audioSession.type = "playback";
+          } catch (e) { /* older Safari: slider gain still applies */ }
           if (!audioCtx) {
             var AC = window.AudioContext || window.webkitAudioContext;
             if (AC) {
               audioCtx = new AC();
+              // Sources -> masterGain -> limiter -> speakers. The
+              // compressor sits after the gain as a limiter, so the
+              // 150% boost gets louder without hard clipping.
               var comp = audioCtx.createDynamicsCompressor();
-              comp.threshold.value = -16;
-              comp.ratio.value = 6;
+              comp.threshold.value = -12;
+              comp.knee.value = 18;
+              comp.ratio.value = 8;
+              comp.attack.value = 0.003;
+              comp.release.value = 0.25;
               masterGain = audioCtx.createGain();
               masterGain.gain.value = alarmVolume / 100;
-              comp.connect(masterGain);
-              masterGain.connect(audioCtx.destination);
-              masterIn = comp;
+              masterGain.connect(comp);
+              comp.connect(audioCtx.destination);
+              masterIn = masterGain;
             }
           }
-          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+          // iOS also parks the context in an "interrupted" state
+          // (calls, Siri, screen lock), not just "suspended".
+          if (audioCtx && audioCtx.state !== "running") {
+            var p = audioCtx.resume();
+            if (p && p.catch) p.catch(function () { /* retried on next tap */ });
+          }
           return audioCtx;
         }
         function soundDef(id) {
@@ -1320,6 +1354,15 @@
         // the first alarm start instantly.
         document.addEventListener("pointerdown", preloadSounds, { once: true });
         document.addEventListener("keydown", preloadSounds, { once: true });
+        // Keep reviving the context on later taps too: if iOS
+        // interrupted it (call, lock screen), the next touch brings
+        // the alarm audio — at the current slider level — back.
+        document.addEventListener("pointerdown", function () {
+          if (audioCtx && audioCtx.state !== "running") {
+            ensureAudio();
+            applyAlarmVolume();
+          }
+        });
 
         function stopSource(fadeSec) {
           if (!currentSource) return;
@@ -1351,6 +1394,10 @@
         // Plays a sound looping (alarm) or for a few seconds (preview).
         function playSound(id, seconds) {
           ensureAudio();
+          // Re-assert the slider level at every playback start, so a
+          // preview, alarm or finish gong can never sound at a stale
+          // gain left over from before the slider moved.
+          applyAlarmVolume();
           var token = ++playToken;
           stopSource(0.03);
           stopTones();
@@ -1523,15 +1570,20 @@
         volumeSlider.addEventListener("input", function () {
           alarmVolume = Number(volumeSlider.value);
           updateVolumeUI();
-          if (audioCtx && masterGain) {
-            masterGain.gain.setTargetAtTime(alarmVolume / 100, audioCtx.currentTime, 0.03);
-          }
+          // Live: the master gain follows the finger, so a sound
+          // already playing (preview or running alarm) changes level
+          // in real time. ensureAudio also revives an interrupted
+          // context and re-requests the playback session.
+          ensureAudio();
+          applyAlarmVolume();
         });
         // On release, a short taste of the first timer's sound at the new
-        // level — unless a cascade is running, where the change simply
-        // applies live to the alarm.
+        // level (playSound re-asserts the gain first) — unless a cascade
+        // is running, where the change simply applies live to the alarm.
+        // At 0% the preview still starts, silently, replacing any sound
+        // left playing at the old level.
         volumeSlider.addEventListener("change", function () {
-          if (alarmVolume === 0 || (state !== "idle" && state !== "finished")) return;
+          if (state !== "idle" && state !== "finished") return;
           var id = timers.length && timers[0].sound !== "vibrazione" ? timers[0].sound : "sveglia";
           playSound(id, Math.min(soundDef(id).preview || 2, 2));
         });
